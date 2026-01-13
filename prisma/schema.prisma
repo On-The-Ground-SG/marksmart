@@ -1,0 +1,147 @@
+// Prisma schema for MarkSmart
+// AI-Powered Essay Feedback for Teachers
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum UserRole {
+  TEACHER
+  STUDENT
+}
+
+enum Subject {
+  HISTORY
+  LITERATURE
+  GEOGRAPHY
+  SOCIAL_STUDIES
+  ENGLISH
+}
+
+enum SubmissionStatus {
+  PROCESSING
+  AWAITING_REVIEW
+  FEEDBACK_READY
+  ERROR
+}
+
+// ============================================
+// MODELS
+// ============================================
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String   @map("password_hash")
+  name          String
+  role          UserRole
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  rubrics          Rubric[]
+  approvedFeedback Feedback[] @relation("ApprovedBy")
+
+  @@map("users")
+}
+
+model Rubric {
+  id                 String   @id @default(cuid())
+  teacherId          String   @map("teacher_id")
+  name               String
+  subject            Subject
+  code               String   @unique @db.VarChar(6)
+  description        String?
+  customInstructions String?  @map("custom_instructions") @db.Text
+  isActive           Boolean  @default(true) @map("is_active")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  teacher     User         @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  criteria    Criterion[]
+  submissions Submission[]
+
+  @@index([teacherId])
+  @@index([code])
+  @@map("rubrics")
+}
+
+model Criterion {
+  id          String   @id @default(cuid())
+  rubricId    String   @map("rubric_id")
+  name        String
+  description String?  @db.Text
+  weight      Int      // 1-100, sum of all criteria = 100
+  order       Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  // Relations
+  rubric Rubric @relation(fields: [rubricId], references: [id], onDelete: Cascade)
+
+  @@index([rubricId])
+  @@map("criteria")
+}
+
+model Submission {
+  id                String           @id @default(cuid())
+  rubricId          String           @map("rubric_id")
+  studentIdentifier String?          @map("student_identifier")
+  fileUrl           String           @map("file_url")
+  fileName          String           @map("file_name")
+  fileType          String           @map("file_type") // 'pdf' or 'docx'
+  fileSize          Int              @map("file_size") // bytes
+  extractedText     String?          @map("extracted_text") @db.Text
+  status            SubmissionStatus @default(PROCESSING)
+  errorMessage      String?          @map("error_message")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  // Relations
+  rubric   Rubric    @relation(fields: [rubricId], references: [id], onDelete: Cascade)
+  feedback Feedback?
+
+  @@index([rubricId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("submissions")
+}
+
+model Feedback {
+  id          String @id @default(cuid())
+  submissionId String @unique @map("submission_id")
+
+  // Overall Assessment
+  gradeLetter     String   @map("grade_letter")
+  gradePercentage Int      @map("grade_percentage")
+  overallSummary  String   @map("overall_summary") @db.Text
+  strengths       String[] // Array of strength points
+  improvements    String[] // Array of improvement areas
+
+  // Detailed Feedback (stored as JSON)
+  criteriaScores      Json @map("criteria_scores")      // CriteriaScore[]
+  detailedFeedback    Json @map("detailed_feedback")    // ParagraphFeedback[]
+  sentenceAnnotations Json? @map("sentence_annotations") // SentenceAnnotation[]
+
+  // Metadata
+  isEdited     Boolean   @default(false) @map("is_edited")
+  approvedById String?   @map("approved_by_id")
+  approvedAt   DateTime? @map("approved_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  approvedBy User?      @relation("ApprovedBy", fields: [approvedById], references: [id])
+
+  @@index([submissionId])
+  @@map("feedback")
+}
