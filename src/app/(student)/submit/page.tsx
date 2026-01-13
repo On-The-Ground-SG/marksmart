@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FileText } from "lucide-react";
+import { validateCode } from "@/lib/api-client";
 
 export default function SubmitPage() {
   const router = useRouter();
@@ -28,14 +29,18 @@ export default function SubmitPage() {
     }
 
     try {
-      // TODO: Validate code exists via API
-      // const response = await fetch("/api/validate-code", {
-      //   method: "POST",
-      //   body: JSON.stringify({ code: cleanCode }),
-      // });
+      const response = await validateCode(cleanCode);
 
-      // Mock validation - always succeed for now
-      router.push(`/upload/${cleanCode}`);
+      if (response.success && response.data) {
+        const data = response.data as { valid: boolean; reason?: string };
+        if (data.valid) {
+          router.push(`/upload/${cleanCode}`);
+        } else {
+          setError(data.reason || "Code not found. Check with your teacher.");
+        }
+      } else {
+        setError(response.error?.message || "Failed to validate code");
+      }
     } catch {
       setError("Code not found. Check with your teacher.");
     } finally {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -8,27 +8,49 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Upload, FileText, X, ChevronLeft } from "lucide-react";
+import { Upload, FileText, X, ChevronLeft, Loader2 } from "lucide-react";
+import { submissionsApi, validateCode } from "@/lib/api-client";
 
-// Mock rubric data - replace with API call
-const mockRubric = {
-  name: "History SBQ Assessment",
-  subject: "History",
-  code: "HST2345",
-};
+interface RubricInfo {
+  name: string;
+  subject: string;
+  code: string;
+}
 
 export default function UploadPage() {
   const router = useRouter();
   const params = useParams();
   const code = params.code as string;
 
+  const [rubric, setRubric] = useState<RubricInfo | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [studentName, setStudentName] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isValidating, setIsValidating] = useState(true);
   const [isDragOver, setIsDragOver] = useState(false);
   const [error, setError] = useState("");
 
-  const rubric = { ...mockRubric, code };
+  useEffect(() => {
+    validateRubricCode();
+  }, [code]);
+
+  const validateRubricCode = async () => {
+    setIsValidating(true);
+    const response = await validateCode(code);
+    if (response.success && response.data) {
+      const data = response.data as { valid: boolean; rubric?: RubricInfo; reason?: string };
+      if (data.valid && data.rubric) {
+        setRubric(data.rubric);
+      } else {
+        setError(data.reason || "Invalid code");
+        router.push("/submit");
+      }
+    } else {
+      setError(response.error?.message || "Failed to validate code");
+      router.push("/submit");
+    }
+    setIsValidating(false);
+  };
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -75,15 +97,18 @@ export default function UploadPage() {
     setError("");
 
     try {
-      // TODO: Upload file to storage and create submission
-      // const formData = new FormData();
-      // formData.append("file", file);
-      // formData.append("code", code);
-      // formData.append("studentIdentifier", studentName);
-      // await fetch("/api/submissions", { method: "POST", body: formData });
+      const response = await submissionsApi.create({
+        code,
+        file,
+        studentIdentifier: studentName || undefined,
+      });
 
-      // Mock success - redirect to status page
-      router.push(`/status/mock-submission-id`);
+      if (response.success && response.data) {
+        const data = response.data as { submission: { id: string } };
+        router.push(`/status/${data.submission.id}`);
+      } else {
+        setError(response.error?.message || "Upload failed. Please try again.");
+      }
     } catch {
       setError("Upload failed. Please try again.");
     } finally {
@@ -96,6 +121,25 @@ export default function UploadPage() {
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
     return (bytes / (1024 * 1024)).toFixed(1) + " MB";
   };
+
+  if (isValidating) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+      </div>
+    );
+  }
+
+  if (!rubric) {
+    return (
+      <div className="text-center py-12">
+        <p className="text-red-600 mb-4">{error || "Invalid code"}</p>
+        <Button asChild>
+          <Link href="/submit">Try Again</Link>
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-lg mx-auto">

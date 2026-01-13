@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -8,13 +8,26 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAuth } from "@/contexts/auth-context";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { user, login, isLoading: authLoading } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>, role: string) => {
+  // Redirect if already logged in
+  useEffect(() => {
+    if (!authLoading && user) {
+      if (user.role === "TEACHER") {
+        router.push("/dashboard");
+      } else {
+        router.push("/submit");
+      }
+    }
+  }, [user, authLoading, router]);
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
     setError("");
@@ -23,22 +36,26 @@ export default function LoginPage() {
     const email = formData.get("email") as string;
     const password = formData.get("password") as string;
 
-    try {
-      // TODO: Implement actual authentication
-      console.log("Login:", { email, password, role });
+    const result = await login(email, password);
 
-      // Mock successful login - redirect based on role
-      if (role === "teacher") {
-        router.push("/dashboard");
-      } else {
-        router.push("/submit");
-      }
-    } catch {
-      setError("Invalid email or password");
-    } finally {
-      setIsLoading(false);
+    if (result.success) {
+      // Auth context will redirect based on user role
+    } else {
+      setError(result.error || "Invalid email or password");
     }
+
+    setIsLoading(false);
   };
+
+  if (authLoading) {
+    return (
+      <Card>
+        <CardContent className="p-8 text-center">
+          <p className="text-slate-500">Loading...</p>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card>
@@ -57,7 +74,7 @@ export default function LoginPage() {
           </TabsList>
 
           <TabsContent value="teacher">
-            <form onSubmit={(e) => handleSubmit(e, "teacher")}>
+            <form onSubmit={handleSubmit}>
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="teacher-email">Email</Label>
@@ -76,7 +93,7 @@ export default function LoginPage() {
                     id="teacher-password"
                     name="password"
                     type="password"
-                    placeholder="••••••••"
+                    placeholder="********"
                     required
                     disabled={isLoading}
                   />
@@ -92,7 +109,7 @@ export default function LoginPage() {
           </TabsContent>
 
           <TabsContent value="student">
-            <form onSubmit={(e) => handleSubmit(e, "student")}>
+            <form onSubmit={handleSubmit}>
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="student-email">Email</Label>
@@ -111,7 +128,7 @@ export default function LoginPage() {
                     id="student-password"
                     name="password"
                     type="password"
-                    placeholder="••••••••"
+                    placeholder="********"
                     required
                     disabled={isLoading}
                   />
@@ -128,11 +145,6 @@ export default function LoginPage() {
         </Tabs>
       </CardContent>
       <CardFooter className="flex flex-col gap-4">
-        <div className="text-sm text-center text-slate-500">
-          <Link href="/forgot-password" className="text-blue-600 hover:underline">
-            Forgot password?
-          </Link>
-        </div>
         <div className="text-sm text-center text-slate-500">
           Don&apos;t have an account?{" "}
           <Link href="/register" className="text-blue-600 hover:underline">
